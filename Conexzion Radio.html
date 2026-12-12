@@ -1,0 +1,1338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conexzion Radio</title>
+<style>
+/* ===== Reset & Fondo Transparente ===== */
+*, *::before, *::after { padding: 0; margin: 0; box-sizing: border-box; }
+html, body {
+  min-height: 100%;
+  background-color: transparent !important;
+  background: transparent !important;
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 28px;
+  color: #A7A8AA;
+}
+button { font: inherit; }
+
+/* Variables para personalización del chasis */
+:root {
+  /* Chasis neumórfico con sutil translucidez y desenfoque para integrarse sobre cualquier fondo */
+  --player-bg: linear-gradient(135deg, rgba(52, 58, 63, 0.92) 0%, rgba(35, 37, 40, 0.96) 100%);
+  --panel-bg: linear-gradient(135deg, rgba(52, 58, 63, 0.96) 0%, rgba(35, 37, 40, 0.98) 100%);
+}
+
+/* ===== Botones neumórficos ===== */
+.btn {
+  cursor: pointer;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  outline: none;
+  border-radius: 50px;
+  background-color: #050606;
+  background-image: linear-gradient(120deg, #47494B 0%, #18191D 100%);
+  color: #84878A;
+  border-style: solid;
+  border-color: #2f3139;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .15s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.btn:hover { transform: scale(1.03); }
+.btn svg { fill: currentColor; display: block; pointer-events: none; }
+.btn:focus-visible { outline: 2px solid #E8550C; outline-offset: 3px; }
+.btn--big   { height: 80px; width: 80px; border-width: 3px; box-shadow: -3px -3px 18px rgba(91,91,91,0.6), 5px 5px 20px rgba(5,6,6,0.9); }
+.btn--big svg { width: 28px; height: 28px; }
+.btn--small { height: 50px; width: 50px; border-width: 2px; box-shadow: -3px -3px 14px rgba(106,106,106,0.5), 3px 3px 15px rgba(5,6,6,0.9); }
+.btn--small svg { width: 18px; height: 18px; }
+.btn--xs    { height: 40px; width: 40px; border-width: 2px; box-shadow: -3px -3px 14px rgba(106,106,106,0.5), 3px 3px 15px rgba(5,6,6,0.9); }
+.btn--xs svg { width: 14px; height: 14px; }
+.btn--big:active, .btn--big.active { box-shadow: inset 10px 10px 20px rgba(209,19,2,.5), -3px -3px 18px rgba(91,91,91,0.6), 5px 5px 20px rgba(5,6,6,0.9); }
+.btn--small:active, .btn--small.active,
+.btn--xs:active, .btn--xs.active { box-shadow: inset 10px 10px 20px rgba(209,19,2,.5), -3px -3px 14px rgba(106,106,106,0.5), 3px 3px 15px rgba(5,6,6,0.9); }
+.btn:active, .btn.active {
+  border-color: #E8550C;
+  background-image: linear-gradient(120deg, #E8550C 0%, #f47333 100%);
+  color: #fff;
+}
+.btn.on {
+  border-color: #E8550C;
+  background-image: linear-gradient(120deg, #E8550C 0%, #f47333 100%);
+  color: #fff;
+  box-shadow: inset 10px 10px 20px rgba(209,19,2,.5), -3px -3px 18px rgba(91,91,91,0.6), 5px 5px 20px rgba(5,6,6,0.9);
+}
+/* iconos play / pausa / volumen */
+.btn .i-pause, .btn .i-muted { display: none; }
+.btn.on .i-play  { display: none; }
+.btn.on .i-pause { display: block; }
+.btn.muted .i-vol   { display: none; }
+.btn.muted .i-muted { display: block; }
+
+/* ===== Contenedor del Player ===== */
+.page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  background: transparent !important;
+}
+.app {
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--player-bg);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 50px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55), -4px -4px 15px rgba(255, 255, 255, 0.02);
+  min-height: 760px;
+}
+.row { display: flex; width: 100%; }
+.app__head { justify-content: space-between; padding: 35px 35px 0; z-index: 2; }
+.app__body { margin: 24px 0 24px; flex-direction: column; padding: 0 32px; width: 100%; }
+.app__footer { justify-content: center; margin-bottom: 40px; transition: opacity .25s ease; z-index: 2; }
+.app__footer.isactive { opacity: 0; pointer-events: none; }
+
+/* ===== Portada con efecto de Disco Compacto (CD) giratorio ===== */
+.album {
+  align-self: center;
+  margin-bottom: 24px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cd-stage {
+  position: relative;
+  width: 270px;
+  height: 270px;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 50%;
+  transition: transform .4s cubic-bezier(.22,1,.36,1), margin-bottom .4s ease;
+  transform-origin: center center;
+}
+.cd-stage.isactive {
+  transform: scale(0.52);
+  margin-bottom: -50px;
+}
+
+/* El cuerpo del Disco CD */
+.cd-disc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background-color: #121316;
+  /* Borde exterior de policarbonato transparente y bisel */
+  border: 3.5px solid rgba(220, 226, 235, 0.75);
+  box-shadow:
+    -6px -6px 22px rgba(255, 255, 255, 0.06),
+    8px 14px 28px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.35),
+    inset 0 0 10px rgba(0, 0, 0, 0.75);
+  transform-origin: center center;
+  animation: cdRotate 7.5s linear infinite;
+  animation-play-state: paused;
+  will-change: transform;
+}
+
+.cd-disc.is-playing {
+  animation-play-state: running;
+}
+
+@keyframes cdRotate {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* Capa de carátula */
+.cd-disc__art {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transition: background-image .4s ease, opacity .4s ease;
+  -webkit-mask: radial-gradient(circle at center, transparent 0 11.5%, #000 12%);
+  mask: radial-gradient(circle at center, transparent 0 11.5%, #000 12%);
+}
+
+/* Surcos / Pistas ópticas de datos del CD */
+.cd-disc__tracks {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-radial-gradient(
+    circle at center,
+    rgba(255, 255, 255, 0.04) 0px,
+    rgba(255, 255, 255, 0.04) 1px,
+    transparent 2px,
+    transparent 4px
+  );
+  opacity: 0.8;
+}
+
+/* Brillo iridiscente arcoíris por difracción del CD */
+.cd-disc__sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: conic-gradient(
+    from 35deg at 50% 50%,
+    transparent 0deg,
+    rgba(255, 255, 255, 0.35) 15deg,
+    rgba(0, 210, 255, 0.25) 32deg,
+    rgba(255, 0, 160, 0.22) 52deg,
+    rgba(255, 225, 0, 0.22) 70deg,
+    transparent 90deg,
+    transparent 180deg,
+    rgba(255, 255, 255, 0.35) 195deg,
+    rgba(0, 210, 255, 0.25) 212deg,
+    rgba(255, 0, 160, 0.22) 232deg,
+    rgba(255, 225, 0, 0.22) 250deg,
+    transparent 270deg,
+    transparent 360deg
+  );
+  opacity: 0.95;
+}
+
+/* Hub central del disco compacto (zona de sujeción + anillo de espejo) */
+.cd-disc__hub {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 38%;
+  height: 38%;
+  border-radius: 50%;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cd-disc__ring-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at center,
+    transparent 0 45%,
+    rgba(255, 255, 255, 0.3) 48%,
+    rgba(220, 225, 235, 0.85) 54%,
+    rgba(40, 42, 48, 0.7) 62%,
+    transparent 66%
+  );
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.4);
+}
+
+.cd-disc__clamping {
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at center,
+    transparent 0 40%,
+    rgba(255, 255, 255, 0.25) 42%,
+    rgba(160, 165, 175, 0.5) 55%,
+    transparent 60%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.cd-disc__hole {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #141518;
+  box-shadow:
+    inset 0 3px 6px rgba(0, 0, 0, 0.95),
+    0 0 0 1.5px rgba(255, 255, 255, 0.65),
+    0 0 0 4px rgba(20, 22, 26, 0.85);
+}
+
+/* Reflejo ambiental estático de luz que NO rota con el disco (da tridimensionalidad) */
+.cd-stage__glare {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 5;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.12) 22%,
+    transparent 45%,
+    rgba(255, 255, 255, 0.04) 75%,
+    transparent 100%
+  );
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.5),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.7);
+}
+
+.album__station {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: #E8550C;
+  padding-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.album__info {
+  margin-top: 26px;
+  text-align: center;
+  color: #A7A8AA;
+  transition: opacity .25s ease;
+  width: 100%;
+}
+.album__info.isactive { opacity: 0; }
+.album__info-name {
+  font-size: 24px;
+  line-height: 1.25;
+  padding-bottom: 6px;
+  color: #FFFFFF;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+.album__info-track {
+  font-size: 16px;
+  padding-top: 2px;
+  color: #c4c6cb;
+  overflow-wrap: anywhere;
+}
+.status {
+  margin-top: 14px;
+  font-size: 13px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #84878A;
+}
+.status b { color: #d0d2d6; font-weight: 600; }
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6a6a6a;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.live .dot {
+  background: #E8550C;
+  box-shadow: 0 0 10px #E8550C;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* ===== Control de Volumen ===== */
+.volume {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  transition: opacity .25s ease;
+}
+.volume.isactive { opacity: 0; pointer-events: none; }
+.volume svg { width: 18px; height: 18px; fill: #84878A; flex: none; }
+.volume input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  background: #18191D;
+  outline: none;
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.8), 0 1px 1px rgba(255,255,255,0.08);
+}
+.volume input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: 22px;
+  width: 22px;
+  border-radius: 50%;
+  border: 0;
+  background-image: linear-gradient(120deg, #47494B 0%, #18191D 100%);
+  box-shadow: -3px -3px 10px rgba(68,68,68,0.5), 3px 3px 10px rgba(5,6,6,0.9);
+  cursor: pointer;
+}
+.volume input::-moz-range-thumb {
+  height: 22px;
+  width: 22px;
+  border-radius: 50%;
+  border: 0;
+  background-image: linear-gradient(120deg, #47494B 0%, #18191D 100%);
+  box-shadow: -3px -3px 10px rgba(68,68,68,0.5), 3px 3px 10px rgba(5,6,6,0.9);
+  cursor: pointer;
+}
+.volume input:focus-visible { outline: 2px solid #E8550C; outline-offset: 6px; }
+
+/* ===== Panel Desplegable: Últimas Canciones ===== */
+.tracks {
+  position: absolute;
+  inset: 0;
+  list-style-type: none;
+  overflow: hidden;
+  padding: 0 20px;
+  border-radius: 50px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(26px);
+  -webkit-backdrop-filter: blur(26px);
+  transform: translateY(100%);
+  visibility: hidden;
+  transition: transform .35s cubic-bezier(.22,1,.36,1), visibility 0s linear .35s;
+}
+.tracks.isactive {
+  z-index: 10;
+  visibility: visible;
+  transform: none;
+  transition: transform .35s cubic-bezier(.22,1,.36,1), visibility 0s;
+}
+.tracks__title {
+  position: absolute;
+  top: 38px;
+  left: 32px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #FFFFFF;
+}
+.tracks__close { position: absolute; top: 30px; right: 30px; z-index: 2; }
+.tracks__list {
+  list-style: none;
+  padding-top: 86px;
+  position: relative;
+  top: 0;
+  overflow-y: auto;
+  height: 100%;
+  width: 100%;
+  padding-bottom: 25px;
+}
+.tracks__list::-webkit-scrollbar { width: 4px; }
+.tracks__list::-webkit-scrollbar-track { background: transparent; }
+.tracks__list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+
+.tracks__item {
+  color: #A7A8AA;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 20px;
+  transition: all .25s ease;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  margin-bottom: 10px;
+  background-color: rgba(20, 22, 25, 0.5);
+}
+.tracks__item.isactive {
+  background-color: rgba(26, 27, 32, 0.95);
+  border-color: rgba(232, 85, 12, 0.45);
+  box-shadow: inset 0 -15px 20px rgba(0,0,0,0.4), 0 4px 15px rgba(0,0,0,0.3);
+}
+.tracks__thumb {
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+  background-color: #18191D;
+  background-size: cover;
+  background-position: center;
+  flex: none;
+  box-shadow: -2px -2px 6px rgba(255,255,255,0.06), 2px 2px 8px rgba(0,0,0,0.5);
+  border: 1px solid rgba(255,255,255,0.12);
+  transition: background-image .3s ease;
+}
+.tracks__info { display: flex; flex-direction: column; overflow: hidden; flex: 1; }
+.tracks__info-artist {
+  font-size: 14px;
+  color: #E8550C;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tracks__info-title {
+  font-size: 13px;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-top: 2px;
+}
+.tracks__time { font-size: 11px; color: #84878A; margin-left: auto; white-space: nowrap; }
+.tracks__empty { text-align: center; padding: 40px 10px; font-size: 14px; color: #6a6d72; }
+
+/* ===== Accesibilidad & Reducción de Movimiento ===== */
+@media (prefers-reduced-motion: reduce) {
+  .cd-disc, .live .dot { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div id="app" class="app">
+
+    <!-- Historial: 6 Últimas canciones -->
+    <div class="tracks" id="tracks">
+      <h2 class="tracks__title">Últimas canciones</h2>
+      <button class="btn btn--xs tracks__close" id="btnClose" type="button" aria-label="Cerrar lista">
+        <svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+      <ul class="tracks__list" id="tracksList"></ul>
+    </div>
+
+    <!-- Cabecera -->
+    <div class="row app__head">
+      <button class="btn btn--small" id="btnMute" type="button" aria-label="Silenciar">
+        <svg class="i-vol" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg>
+        <svg class="i-muted" viewBox="0 0 24 24"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zM19 12c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.9 8.9 0 0 0 21 12a9 9 0 0 0-7-8.77v2.06A7 7 0 0 1 19 12zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a9 9 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>
+      </button>
+      <button class="btn btn--small" id="btnList" type="button" aria-label="Últimas canciones" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>
+      </button>
+    </div>
+
+    <!-- Cuerpo del Player -->
+    <div class="row app__body">
+      <div class="album">
+        <!-- Escenario CD -->
+        <div class="cd-stage" id="cdStage">
+          <!-- El Disco CD rotatorio -->
+          <div class="cd-disc" id="cover">
+            <div class="cd-disc__art" id="cdArt"></div>
+            <div class="cd-disc__tracks"></div>
+            <div class="cd-disc__sheen"></div>
+            <div class="cd-disc__hub">
+              <div class="cd-disc__ring-outer"></div>
+              <div class="cd-disc__clamping"></div>
+              <div class="cd-disc__hole"></div>
+            </div>
+          </div>
+          <!-- Reflejo ambiental estático superior -->
+          <div class="cd-stage__glare"></div>
+        </div>
+
+        <div class="album__info" id="info">
+          <p class="album__station" id="station">Conexzion</p>
+          <h3 class="album__info-name" id="title">Conexzion</h3>
+          <p class="album__info-track" id="artist">Radio en vivo</p>
+          <p class="status" id="status"><span class="dot"></span><b id="statusText">Listo</b><span id="listeners"></span></p>
+        </div>
+      </div>
+
+      <!-- Barra de Volumen -->
+      <div class="volume" id="volume">
+        <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3z"/></svg>
+        <input type="range" id="vol" min="0" max="100" value="80" aria-label="Volumen">
+        <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg>
+      </div>
+    </div>
+
+    <!-- Pie: Botón Play / Pausa -->
+    <div class="row app__footer" id="footer">
+      <button class="btn btn--big" id="btnPlay" type="button" aria-label="Reproducir">
+        <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ================================================= */
+  /* CONFIGURACIÓN DEL REPRODUCTOR                    */
+  /* ================================================= */
+  var CONFIG = {
+    stationName: "Conexzion",
+    slogan:      "Radio en vivo",
+    streamUrl:   "https://vmi3835303.contaboserver.net/conexzion.mp3",
+    apiUrl:      "https://vmi3835303.contaboserver.net/status-json.xsl",
+    pollMs:      6000,
+    historyMax:  6,
+    defaultCover: "https://i.imgur.com/snNYVIH.png"
+  };
+
+  // Mount exacto que se reproduce (ej. "/conexzion.mp3"): el status-json
+  // expone varios mounts y hay que leer oyentes/metadatos del correcto.
+  var STREAM_MOUNT = (function () {
+    try { return new URL(CONFIG.streamUrl, location.href).pathname; } catch (e) { return ""; }
+  })();
+  /* ================================================= */
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  var el = {
+    cover: $("cover"), cdArt: $("cdArt"), cdStage: $("cdStage"),
+    info: $("info"), title: $("title"), artist: $("artist"),
+    status: $("status"), statusText: $("statusText"), listeners: $("listeners"),
+    btnPlay: $("btnPlay"), btnMute: $("btnMute"), btnList: $("btnList"), btnClose: $("btnClose"),
+    vol: $("vol"), volume: $("volume"), footer: $("footer"),
+    drawer: $("tracks"), list: $("tracksList")
+  };
+
+  var state = {
+    playing: false,
+    muted: false,
+    lastVol: 80,
+    currentRaw: "",
+    coverUrl: "",
+    pollTimer: null,
+    retryTimer: null,
+    retries: 0,
+    listOpen: false
+  };
+
+  var FALLBACK_COVER = CONFIG.defaultCover;
+
+  /* ================================================= */
+  /* MOTOR DE CARÁTULAS (Apple Music + Deezer + Cache)*/
+  /* ================================================= */
+  var COVER_CACHE_KEY = "cxz_covers_v4";
+  var coverCache = {};
+  try {
+    var savedCache = JSON.parse(localStorage.getItem(COVER_CACHE_KEY) || "{}");
+    if (savedCache && typeof savedCache === "object") coverCache = savedCache;
+  } catch (e) { coverCache = {}; }
+
+  function saveCache(k, v) {
+    if (!k || !v || v === FALLBACK_COVER) return;
+    coverCache[k] = v;
+    try { localStorage.setItem(COVER_CACHE_KEY, JSON.stringify(coverCache)); } catch (e) {}
+  }
+
+  // Limpieza de términos de radio / mix
+  function cleanText(str) {
+    return (str || "")
+      .replace(/[\(\[][^\)\]]*(?:official|audio|video|lyrics|hd|4k|remix|edit|version|radio)[^\)\]]*[\)\]]/gi, "")
+      .replace(/\b(?:feat\.?|ft\.?)\b.*$/gi, "")
+      .replace(/[\/\-_:]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // Consulta Apple Music / iTunes Search API (CORS habilitado por Apple)
+  function queryAppleAPI(term, callback) {
+    if (!term) return callback(null);
+    var url = "https://itunes.apple.com/search?term=" + encodeURIComponent(term) + "&media=music&entity=song&limit=5";
+    fetch(url)
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (data) {
+        if (data && data.resultCount > 0 && data.results && data.results[0] && data.results[0].artworkUrl100) {
+          // Reemplazo de miniatura 100x100 por 600x600 HD
+          var hires = data.results[0].artworkUrl100
+            .replace("100x100bb.jpg", "600x600bb.jpg")
+            .replace("100x100", "600x600");
+          return callback(hires);
+        }
+        callback(null);
+      })
+      .catch(function () { callback(null); });
+  }
+
+  // Consulta Deezer API vía JSONP como respaldo automático
+  var deezerCount = 0;
+  function queryDeezerAPI(term, callback) {
+    if (!term) return callback(null);
+    var cbName = "__deezer_cb_" + (++deezerCount) + "_" + Math.floor(Math.random() * 100000);
+    var script = document.createElement("script");
+
+    var cleanup = function () {
+      try { if (script.parentNode) script.parentNode.removeChild(script); } catch (e) {}
+      try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+    };
+
+    var timer = setTimeout(function () {
+      cleanup();
+      callback(null);
+    }, 4500);
+
+    window[cbName] = function (res) {
+      clearTimeout(timer);
+      cleanup();
+      if (res && res.data && res.data.length > 0) {
+        var item = res.data[0];
+        var art = (item.album && (item.album.cover_xl || item.album.cover_big || item.album.cover_medium)) || null;
+        if (art) return callback(art);
+      }
+      callback(null);
+    };
+
+    script.onerror = function () {
+      clearTimeout(timer);
+      cleanup();
+      callback(null);
+    };
+
+    script.src = "https://api.deezer.com/search?q=" + encodeURIComponent(term) + "&limit=3&output=jsonp&callback=" + cbName;
+    document.head.appendChild(script);
+  }
+
+  // Búsqueda Inteligente Multi-API
+  function fetchTrackCover(artist, title, callback) {
+    if (!title) return callback(FALLBACK_COVER);
+
+    var hasArtist = !!artist && artist !== CONFIG.stationName;
+    var key = ((hasArtist ? artist : "") + "|||" + title).toLowerCase().trim();
+    if (coverCache[key]) {
+      return callback(coverCache[key]);
+    }
+
+    var cleanA = hasArtist ? cleanText(artist) : "";
+    var cleanT = cleanText(title) || title;
+    var fullQuery = (cleanA + " " + cleanT).trim();
+
+    var tryDeezer = function () {
+      // 3. Deezer API (JSONP) como respaldo
+      queryDeezerAPI(fullQuery, function (art3) {
+        if (art3) {
+          saveCache(key, art3);
+          return callback(art3);
+        }
+        // Fallback por defecto
+        callback(FALLBACK_COVER);
+      });
+    };
+
+    // 1. Apple Music con Artista + Título (o solo Título si no hay artista)
+    queryAppleAPI(fullQuery, function (art1) {
+      if (art1) {
+        saveCache(key, art1);
+        return callback(art1);
+      }
+      if (fullQuery === cleanT) return tryDeezer();
+
+      // 2. Apple Music solo con Título
+      queryAppleAPI(cleanT, function (art2) {
+        if (art2) {
+          saveCache(key, art2);
+          return callback(art2);
+        }
+        tryDeezer();
+      });
+    });
+  }
+
+  /* ================================================= */
+  /* API DEL PANEL (Conexzion Radios) — metadatos y carátulas
+     Endpoints: /api/radios/<slug>/now-playing (título + carátula),
+     /api/radios/<slug>/playlist (pistas con carátula),
+     /api/covers/track/<id>.jpg y /api/radios/<slug>/cover
+  /* ================================================= */
+  var HOST = "https://vmi3835303.contaboserver.net";
+  var SLUG = "conexzion";
+  var NOW_PLAYING_API = HOST + "/api/radios/" + SLUG + "/now-playing";
+  var PLAYLIST_API = HOST + "/api/radios/" + SLUG + "/playlist";
+
+  // Normaliza una URL de carátula: rutas relativas del panel (/api/...)
+  // se absolutizan contra HOST; los placeholders {w}/{h} se sustituyen.
+  function normalizeArt(u) {
+    if (!u || typeof u !== "string") return null;
+    var s = u.replace(/\{w\}/g, "600").replace(/\{h\}/g, "600").trim();
+    if (!s) return null;
+    if (s.charAt(0) === "/") s = HOST + s;
+    if (!/^https?:\/\//i.test(s)) return null;
+    if (/^http:\/\//i.test(s)) s = s.replace(/^http:/i, "https:");
+    try { return new URL(s).toString(); } catch (e) { return null; }
+  }
+
+  // fetch con timeout: resuelve null si la petición falla o tarda demasiado
+  function fetchJSON(url) {
+    return new Promise(function (resolve) {
+      var done = false;
+      var timer = setTimeout(function () { resolve(null); }, 6000);
+      function finish(v) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(v);
+      }
+      fetch(url, { cache: "no-store" })
+        .then(function (r) {
+          if (!r.ok) { finish(null); return; }
+          return r.json();
+        })
+        .then(function (j) { finish(j); })
+        .catch(function () { finish(null); });
+    });
+  }
+
+  // Ahora mismo en la radio: {title, trackId, cover, listeners, source}
+  function readPanelNow() {
+    return fetchJSON(NOW_PLAYING_API).then(function (j) {
+      if (!j || j.now === undefined) return null;
+      var now = j.now || {};
+      var title = (now.title || "").toString().trim();
+      if (!title) return null;
+      var id = (now.id !== undefined && now.id !== null) ? now.id : null;
+      var coverRaw = (now.cover || j.cover || "").toString();
+      return {
+        title: title,
+        trackId: id,
+        cover: normalizeArt(coverRaw) || (id ? (HOST + "/api/covers/track/" + id + ".jpg") : null),
+        listeners: (j.listeners !== undefined && j.listeners !== null && !isNaN(Number(j.listeners))) ? Number(j.listeners) : null,
+        source: (j.source || "").toString()
+      };
+    });
+  }
+
+  // Catálogo de pistas con sus carátulas (se cachea 60 s)
+  var playlistCache = { at: 0, tracks: [] };
+  function readPanelPlaylist() {
+    if (playlistCache.tracks.length && (Date.now() - playlistCache.at) < 60000) {
+      return Promise.resolve(playlistCache.tracks);
+    }
+    return fetchJSON(PLAYLIST_API).then(function (j) {
+      var tracks = (j && Array.isArray(j.tracks)) ? j.tracks.filter(function (t) { return t && t.title; }).map(function (t) {
+        return {
+          id: (t.id !== undefined && t.id !== null) ? t.id : null,
+          artist: (t.artist || "").toString(),
+          title: (t.title || "").toString(),
+          cover: normalizeArt((t.cover || "").toString()) || null
+        };
+      }) : [];
+      playlistCache = { at: Date.now(), tracks: tracks };
+      return tracks;
+    });
+  }
+
+  // Busca una pista por título (para rellenar carátula cuando el
+  // now-playing solo da el título)
+  function findTrackByTitle(title) {
+    var q = (title || "").toLowerCase().trim();
+    if (!q) return Promise.resolve(null);
+    return readPanelPlaylist().then(function (tracks) {
+      for (var i = 0; i < tracks.length; i++) {
+        if (tracks[i].title.toLowerCase() === q ||
+            tracks[i].title.toLowerCase().indexOf(q) > -1) {
+          return tracks[i];
+        }
+      }
+      return null;
+    });
+  }
+
+  // Rellena la carátula de una canción del historial usando la playlist
+  // del panel; si no hay, mantiene el fallback Apple/Deezer.
+  function resolveHistoryCover(song, thumb) {
+    if (song.cover && song.cover !== FALLBACK_COVER) return;
+    if (!song.artist || !song.title) return;
+    findTrackByTitle(song.title).then(function (track) {
+      if (track && track.cover) {
+        song.cover = track.cover;
+        if (thumb) thumb.style.backgroundImage = 'url("' + track.cover.replace(/"/g, "%22") + '")';
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e) {}
+        return;
+      }
+      fetchTrackCover(song.artist, song.title, function (art) {
+        if (art && art !== FALLBACK_COVER) {
+          song.cover = art;
+          if (thumb) thumb.style.backgroundImage = 'url("' + art.replace(/"/g, "%22") + '")';
+          try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e) {}
+        }
+      });
+    });
+  }
+
+  // Aplica los metadatos y la carátula del now-playing del panel
+  function applyPanelMeta(meta) {
+    var rawTitle = (meta.title || "").trim();
+    if (!rawTitle) return;
+    var parsed = parseSongRaw(rawTitle);
+    if (parsed.title === CONFIG.slogan) {
+      // Sin canción: solo reflejamos oyentes
+      if (meta.listeners !== null && meta.listeners !== undefined) {
+        el.listeners.textContent = " · " + meta.listeners + (meta.listeners === 1 ? " oyente" : " oyentes");
+      }
+      return;
+    }
+    return findTrackByTitle(rawTitle).then(function (track) {
+      var title = track ? track.title : parsed.title;
+      var artist = track ? (track.artist || parsed.artist) : parsed.artist;
+      if (!artist) artist = CONFIG.stationName;
+      if (!title) return;
+
+      el.title.textContent = title;
+      el.artist.textContent = artist;
+
+      if (meta.listeners !== null && meta.listeners !== undefined) {
+        el.listeners.textContent = " · " + meta.listeners + (meta.listeners === 1 ? " oyente" : " oyentes");
+      }
+
+      if (state.playing && audio.readyState >= 3) {
+        setStatus("Al aire", true);
+      }
+
+      // Si es una canción nueva, actualiza la carátula y añade al historial
+      if (rawTitle !== state.currentRaw) {
+        state.currentRaw = rawTitle;
+        var artUrl = meta.cover || (track && track.cover) || "";
+        if (artUrl) setCover(artUrl);
+        addSongToHistory(artist, title, artUrl || "");
+        updateMediaSession(CONFIG.stationName, title, artist, artUrl || FALLBACK_COVER);
+      }
+    });
+  }
+
+  /* ---------- Utilidades UI ---------- */
+  function safeUrl(u) {
+    return typeof u === "string" && /^https?:\/\//i.test(u) ? u : "";
+  }
+
+  function setCover(url) {
+    url = safeUrl(url) || FALLBACK_COVER;
+    if (url === state.coverUrl) return;
+    state.coverUrl = url;
+
+    var preload = new Image();
+    preload.onload = function () {
+      if (state.coverUrl === url && el.cdArt) {
+        el.cdArt.style.backgroundImage = 'url("' + url.replace(/"/g, "%22") + '")';
+      }
+    };
+    preload.onerror = function () {
+      if (state.coverUrl === url && el.cdArt) {
+        state.coverUrl = FALLBACK_COVER;
+        el.cdArt.style.backgroundImage = 'url("' + FALLBACK_COVER + '")';
+      }
+    };
+    preload.src = url;
+  }
+
+  function setStatus(text, live) {
+    el.statusText.textContent = text;
+    el.status.classList.toggle("live", !!live);
+  }
+
+  /* ================================================= */
+  /* GESTIÓN DE AUDIO & ROTACIÓN CD                    */
+  /* ================================================= */
+  var audio = new Audio();
+  audio.preload = "none";
+
+  function uiPlaying(on) {
+    el.btnPlay.classList.toggle("on", on);
+    el.btnPlay.setAttribute("aria-label", on ? "Pausar" : "Reproducir");
+    // Giro suave estilo CD: al pausar se congela en el ángulo actual y al reanudar continúa
+    el.cover.classList.toggle("is-playing", on);
+  }
+
+  function play() {
+    clearTimeout(state.retryTimer);
+    state.playing = true;
+    uiPlaying(true);
+    setStatus("Conectando…", false);
+    audio.src = CONFIG.streamUrl + (CONFIG.streamUrl.indexOf("?") > -1 ? "&" : "?") + "t=" + Date.now();
+    var p = audio.play();
+    if (p && p.catch) {
+      p.catch(function (err) {
+        if (err && err.name === "NotAllowedError") {
+          stop();
+          setStatus("Toca play para escuchar", false);
+        } else {
+          scheduleRetry();
+        }
+      });
+    }
+  }
+
+  function stop() {
+    clearTimeout(state.retryTimer);
+    state.playing = false;
+    state.retries = 0;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    uiPlaying(false);
+    setStatus("En pausa", false);
+  }
+
+  function scheduleRetry() {
+    if (!state.playing) return;
+    clearTimeout(state.retryTimer);
+    var wait = Math.min(12000, 2000 * Math.pow(1.5, state.retries++));
+    setStatus("Reconectando…", false);
+    state.retryTimer = setTimeout(function () {
+      if (state.playing) play();
+    }, wait);
+  }
+
+  function toggle() { state.playing ? stop() : play(); }
+
+  audio.addEventListener("playing", function () {
+    setStatus("Al aire", true);
+    state.retries = 0;
+  });
+  audio.addEventListener("waiting", function () {
+    if (state.playing) setStatus("Cargando…", false);
+  });
+  audio.addEventListener("error", function () {
+    if (state.playing) scheduleRetry();
+  });
+
+  /* ---------- Control de Volumen ---------- */
+  function applyVolume(val, updateInput) {
+    val = Math.max(0, Math.min(100, Number(val) || 0));
+    audio.volume = val / 100;
+    if (updateInput && el.vol) el.vol.value = val;
+    var isMuted = val === 0;
+    state.muted = isMuted;
+    el.btnMute.classList.toggle("muted", isMuted);
+    el.btnMute.setAttribute("aria-label", isMuted ? "Reactivar sonido" : "Silenciar");
+  }
+
+  function toggleMute() {
+    if (state.muted || audio.volume === 0) {
+      var restore = state.lastVol || 80;
+      applyVolume(restore, true);
+    } else {
+      state.lastVol = Math.round(audio.volume * 100) || 80;
+      applyVolume(0, true);
+    }
+  }
+
+  /* ================================================= */
+  /* HISTORIAL DE 6 CANCIONES (con carátulas API)      */
+  /* ================================================= */
+  var HISTORY_KEY = "cxz_history_songs_6";
+  var history = [];
+  try {
+    history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+  } catch (e) { history = []; }
+
+  // Semilla de canciones de Conexzion Radio con carátulas verificadas en alta resolución
+  var initialSongs = [
+    {
+      artist: "Vybz Kartel",
+      title: "Knock It",
+      time: "Ahora",
+      cover: "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ed/04/80/ed0480f7-5eb1-69f0-4948-9269fba72a9b/601811178768.jpg/600x600bb.jpg"
+    },
+    {
+      artist: "Popcaan",
+      title: "Silence",
+      time: "12:15",
+      cover: "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/09/08/38/090838f0-e2b0-551f-cee0-d2eb4fd2b450/741459999735.png/600x600bb.jpg"
+    },
+    {
+      artist: "Koffee",
+      title: "Toast",
+      time: "12:10",
+      cover: "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b7/0d/6b/b70d6b59-b509-eef7-0238-d7bafdcb7187/886447522134_Cover.jpg/600x600bb.jpg"
+    },
+    {
+      artist: "Chronixx",
+      title: "Smile Jamaica",
+      time: "12:06",
+      cover: "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/38/cd/8e/38cd8e4f-3cfb-b805-a21e-75926417a7be/816216027935.jpg/600x600bb.jpg"
+    },
+    {
+      artist: "Shenseea",
+      title: "Blessed",
+      time: "12:02",
+      cover: "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/0e/0a/d8/0e0ad848-35ea-c19d-1115-d2eb1efda9c1/22UMGIM16093.rgb.jpg/600x600bb.jpg"
+    },
+    {
+      artist: "Bob Marley",
+      title: "Could You Be Loved",
+      time: "11:57",
+      cover: "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/80/61/a5/8061a5cc-3372-7679-7396-e42e86041d21/15UMGIM05274.rgb.jpg/600x600bb.jpg"
+    }
+  ];
+
+  if (!Array.isArray(history) || history.length === 0) {
+    history = initialSongs;
+  }
+
+  function openList(open) {
+    state.listOpen = open;
+    el.drawer.classList.toggle("isactive", open);
+    el.btnList.setAttribute("aria-expanded", open ? "true" : "false");
+    [el.cdStage, el.info, el.volume, el.footer].forEach(function (n) {
+      if (n) n.classList.toggle("isactive", open);
+    });
+    if (open) renderHistory();
+  }
+
+  function renderHistory() {
+    el.list.textContent = "";
+    var items = history.slice(0, CONFIG.historyMax);
+    items.forEach(function (song, idx) {
+      var li = document.createElement("li");
+      li.className = "tracks__item" + (idx === 0 ? " isactive" : "");
+
+      // Miniatura de carátula
+      var thumb = document.createElement("div");
+      thumb.className = "tracks__thumb";
+      var coverSrc = (song.cover && song.cover !== FALLBACK_COVER) ? song.cover : FALLBACK_COVER;
+      thumb.style.backgroundImage = 'url("' + coverSrc.replace(/"/g, "%22") + '")';
+
+      // Si no tiene carátula o tenía el fallback, la buscamos en la API
+      // del panel (playlist) y, si no hay, en Apple/Deezer.
+      if (!song.cover || song.cover === FALLBACK_COVER) {
+        resolveHistoryCover(song, thumb);
+      }
+
+      var info = document.createElement("div");
+      info.className = "tracks__info";
+
+      var a = document.createElement("h3");
+      a.className = "tracks__info-artist";
+      a.textContent = song.artist || CONFIG.stationName;
+
+      var tName = document.createElement("p");
+      tName.className = "tracks__info-title";
+      tName.textContent = song.title || CONFIG.slogan;
+
+      info.appendChild(a);
+      info.appendChild(tName);
+
+      var t = document.createElement("span");
+      t.className = "tracks__time";
+      t.textContent = idx === 0 ? "Ahora" : (song.time || "");
+
+      li.appendChild(thumb);
+      li.appendChild(info);
+      li.appendChild(t);
+      el.list.appendChild(li);
+    });
+
+    if (!items.length) {
+      var empty = document.createElement("li");
+      empty.className = "tracks__empty";
+      empty.textContent = "Aún no hay historial.";
+      el.list.appendChild(empty);
+    }
+  }
+
+  function addSongToHistory(artist, title, cover) {
+    if (!artist || !title) return;
+    var top = history[0];
+    if (top && top.artist.toLowerCase() === artist.toLowerCase() && top.title.toLowerCase() === title.toLowerCase()) {
+      if (cover && cover !== FALLBACK_COVER && (!top.cover || top.cover === FALLBACK_COVER)) {
+        top.cover = cover;
+        renderHistory();
+      }
+      return;
+    }
+
+    var nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (history.length > 0 && history[0].time === "Ahora") {
+      history[0].time = nowStr;
+    }
+
+    history.unshift({
+      artist: artist,
+      title: title,
+      time: "Ahora",
+      cover: cover || ""
+    });
+
+    if (history.length > CONFIG.historyMax) {
+      history = history.slice(0, CONFIG.historyMax);
+    }
+
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    } catch (e) {}
+
+    renderHistory();
+  }
+
+  /* ---------- Parseo de Canción ---------- */
+  // Repara texto UTF-8 que llegó interpretado como Latin-1 (ej. "â€”" en vez de "—")
+  function fixEncoding(str) {
+    str = str || "";
+    if (!/[\u00C2-\u00F4][\u0080-\u00BF]/.test(str)) return str;
+    try {
+      var bytes = new Uint8Array(str.length);
+      for (var i = 0; i < str.length; i++) {
+        var code = str.charCodeAt(i);
+        if (code > 255) return str;
+        bytes[i] = code;
+      }
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch (e) { return str; }
+  }
+
+  function parseSongRaw(raw) {
+    raw = fixEncoding((raw || "").trim());
+    if (!raw || raw.toLowerCase() === "conexzion" || raw.toLowerCase() === "offline") {
+      return { artist: CONFIG.stationName, title: CONFIG.slogan, raw: raw };
+    }
+
+    // Quita el nombre de la emisora del inicio ("Conexzion — Artista - Tema")
+    var body = raw.replace(/^\s*conexzion\s*(?:[-–—|:]\s*)?/i, "").trim();
+    if (!body) body = raw;
+
+    // Separadores habituales: " - ", " – ", " — ", " | "
+    var parts = body.split(/\s+[-–—|]\s+/);
+    // Algunos AutoDJ separan artista y tema con dos o más espacios
+    if (parts.length < 2) parts = body.split(/\s{2,}/);
+
+    if (parts.length >= 2) {
+      return {
+        artist: parts[0].trim(),
+        title: parts.slice(1).join(" - ").trim(),
+        raw: raw
+      };
+    }
+    return { artist: CONFIG.stationName, title: body, raw: raw };
+  }
+
+  /* ---------- Metadatos en Vivo (Icecast status-json) ---------- */
+  function pickSource(list) {
+    if (!list || !list.length) return null;
+    var alive = list.filter(function (s) { return s && s.listenurl; });
+
+    // 1. El mount exacto que se está reproduciendo (ej. /conexzion.mp3)
+    if (STREAM_MOUNT && STREAM_MOUNT.length > 1) {
+      var exact = alive.filter(function (s) {
+        return s.listenurl.indexOf(STREAM_MOUNT) > -1;
+      })[0];
+      if (exact) return exact;
+    }
+    // 2. Cualquier mount de la emisora
+    return alive.filter(function (s) {
+      return /conexzion|\/stream|\/cxz/i.test(s.listenurl);
+    })[0] || alive[0] || list[0] || null;
+  }
+
+  function updateMetadata(data) {
+    if (!data || !data.icestats) return;
+    var src = data.icestats.source;
+    var source = pickSource(src ? (Array.isArray(src) ? src : [src]) : []);
+    if (!source) {
+      el.listeners.textContent = "";
+      return;
+    }
+
+    $("station").textContent = CONFIG.stationName;
+
+    // Oyentes del mismo mount que se reproduce
+    var l = source.listeners;
+    if (l !== undefined && l !== null && !isNaN(Number(l))) {
+      l = Number(l);
+      el.listeners.textContent = " · " + l + (l === 1 ? " oyente" : " oyentes");
+    } else {
+      el.listeners.textContent = "";
+    }
+
+    var rawTitle = fixEncoding((source.title || "").trim());
+    var parsed = parseSongRaw(rawTitle);
+    var hasSong = rawTitle !== "" && parsed.title !== CONFIG.slogan;
+
+    // Si el servidor se reinicia sin metadatos, conserva la última canción mostrada
+    if (hasSong) {
+      el.title.textContent = parsed.title;
+      el.artist.textContent = parsed.artist;
+    }
+
+    if (state.playing && audio.readyState >= 3) {
+      setStatus("Al aire", true);
+    }
+
+    // Si cambió la canción o es la primera carga
+    if (hasSong && rawTitle !== state.currentRaw) {
+      state.currentRaw = rawTitle;
+
+      fetchTrackCover(parsed.artist, parsed.title, function (artUrl) {
+        setCover(artUrl);
+        addSongToHistory(parsed.artist, parsed.title, artUrl);
+        updateMediaSession(CONFIG.stationName, parsed.title, parsed.artist, artUrl);
+      });
+    }
+  }
+
+  function poll() {
+    clearTimeout(state.pollTimer);
+    var done = function () { state.pollTimer = setTimeout(poll, CONFIG.pollMs); };
+    if (document.hidden && !state.playing) return done();
+
+    // 1) API del panel (metadatos + carátulas); 2) respaldo status-json de Icecast
+    readPanelNow().then(function (meta) {
+      if (meta) {
+        applyPanelMeta(meta);
+        done();
+        return;
+      }
+      fetch(CONFIG.apiUrl, { cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) {
+          updateMetadata(data);
+          done();
+        })
+        .catch(function () { done(); });
+    });
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) poll();
+  });
+
+  /* ---------- MediaSession API ---------- */
+  function updateMediaSession(station, title, artist, artUrl) {
+    if ("mediaSession" in navigator) {
+      try {
+        var art = artUrl || FALLBACK_COVER;
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: title || CONFIG.slogan,
+          artist: artist || station,
+          album: station,
+          artwork: [
+            { src: art, sizes: "512x512", type: "image/jpeg" },
+            { src: art, sizes: "192x192", type: "image/jpeg" }
+          ]
+        });
+        navigator.mediaSession.setActionHandler("play", play);
+        navigator.mediaSession.setActionHandler("pause", stop);
+        navigator.mediaSession.setActionHandler("stop", stop);
+      } catch (e) {}
+    }
+  }
+
+  /* ---------- Eventos DOM ---------- */
+  el.btnPlay.addEventListener("click", toggle);
+  el.btnMute.addEventListener("click", toggleMute);
+  el.btnList.addEventListener("click", function () { openList(!state.listOpen); });
+  el.btnClose.addEventListener("click", function () { openList(false); });
+
+  el.vol.addEventListener("input", function (e) {
+    applyVolume(e.target.value, false);
+  });
+
+  // Estado inicial
+  applyVolume(el.vol.value || 80, true);
+  renderHistory();
+  setCover(FALLBACK_COVER);
+  poll();
+
+})();
+</script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"7cfebe8ad60d47299959edeae0ac1784","r":1,"spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>
